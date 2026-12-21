@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ReportVault Generator</title>
+  <link rel="manifest" href="manifest.json" />
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 16px; max-width: 720px; margin-inline: auto; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+    .tab { flex: 1; padding: 10px; background: #1e293b; border: none; color: #cbd5e1; border-radius: 8px; cursor: pointer; font-weight: 600; }
+    .tab.active { background: #3b82f6; color: #fff; }
+    .card { background: #1e293b; padding: 16px; border-radius: 12px; margin-bottom: 12px; }
+    input, select { width: 100%; box-sizing: border-box; padding: 10px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #fff; margin-bottom: 8px; }
+    button.primary { width: 100%; padding: 12px; background: #3b82f6; color: #fff; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #334155; }
+    .badge { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: #10b98133; color: #34d399; }
+    a { color: #60a5fa; text-decoration: none; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <h2>ReportVault Generator</h2>
+  <div class="tabs">
+    <button class="tab active" onclick="showTab('topics', this)">Topics</button>
+    <button class="tab" onclick="showTab('log', this)">History Log</button>
+    <button class="tab" onclick="showTab('settings', this)">Settings</button>
+  </div>
+
+  <div id="topics" class="tab-panel">
+    <div class="card">
+      <input id="newTopic" placeholder="New topic (e.g., AI Agents, Sourdough Baking)" />
+      <input id="newLevel" placeholder="Level (e.g., Zero-coding beginner)" value="Zero-coding beginner" />
+      <button class="primary" onclick="addTopic()">+ Add Topic</button>
+    </div>
+    <div id="topicList" class="card">Loading topics...</div>
+    <button class="primary" onclick="runNow()">Run Generator Now (Test)</button>
+  </div>
+
+  <div id="log" class="tab-panel hidden">
+    <div id="logList" class="card">Loading log...</div>
+  </div>
+
+  <div id="settings" class="tab-panel hidden">
+    <div class="card">
+      <p><strong>Schedule:</strong> Daily at 4:00 AM EST (via Apps Script trigger)</p>
+      <p><strong>Database:</strong> Google Drive (<code>_config.json</code> & <code>_log.json</code>)</p>
+      <p><strong>Drive Folder ID:</strong> <span id="folderIdLabel">Loading...</span></p>
+    </div>
+  </div>
+
+  <script>
+    const SCRIPT_URL = 'PASTE_YOUR_APPS_SCRIPT_WEB_APP_URL_HERE';
+    let state = { config: { topics: [] }, log: [] };
+
+    function showTab(id, btn) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.getElementById(id).classList.remove('hidden');
+      btn.classList.add('active');
+    }
+
+    async function loadData() {
+      const res = await fetch(SCRIPT_URL);
+      state = await res.json();
+      render();
+    }
+
+    function render() {
+      document.getElementById('folderIdLabel').textContent = state.config.folderId || 'Not set';
+      const tl = document.getElementById('topicList');
+      tl.innerHTML = state.config.topics.map((t, i) => `
+        <div class="row">
+          <div><strong>${t.name}</strong><br><small style="color:#94a3b8">${t.level}</small></div>
+          <div>
+            <button onclick="toggleTopic(${i})">${t.active ? 'Pause' : 'Resume'}</button>
+            <button onclick="removeTopic(${i})">Delete</button>
+          </div>
+        </div>
+      `).join('') || 'No topics yet.';
+
+      const ll = document.getElementById('logList');
+      ll.innerHTML = state.log.map(item => `
+        <div class="row">
+          <div>
+            <strong>${item.conceptTitle}</strong> <span class="badge">${item.topic}</span><br>
+            <small style="color:#94a3b8">${item.date} — ${item.summary}</small><br>
+            ${item.fileUrl ? `<a href="${item.fileUrl}" target="_blank">Open HTML in Drive</a>` : ''}
+          </div>
+        </div>
+      `).join('') || 'No reports generated yet.';
+    }
+
+    async function saveConfig() {
+      await fetch(SCRIPT_URL, {
+        method: 'POST',
+        body: JSON.stringify({ action: 'saveConfig', config: state.config })
+      });
+      render();
+    }
+
+    function addTopic() {
+      const name = document.getElementById('newTopic').value.trim();
+      const level = document.getElementById('newLevel').value.trim() || 'Zero-coding beginner';
+      if (!name) return;
+      state.config.topics.push({ name, level, active: true });
+      document.getElementById('newTopic').value = '';
+      saveConfig();
+    }
+
+    function toggleTopic(i) {
+      state.config.topics[i].active = !state.config.topics[i].active;
+      saveConfig();
+    }
+
+    function removeTopic(i) {
+      state.config.topics.splice(i, 1);
+      saveConfig();
+    }
+
+    async function runNow() {
+      alert('Triggering report generation... Check Drive and refresh History Log in ~30-60 seconds.');
+      await fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify({ action: 'runNow' }) });
+      loadData();
+    }
+
+    loadData();
+  </script>
+</body>
+</html>
